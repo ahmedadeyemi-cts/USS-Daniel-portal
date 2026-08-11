@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cluster Diagnostics Intake</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #171a21; --accent: #5b8cff;
+    --text: #e6e8ee; --muted: #9aa2b1; --border: #2a2e3a;
+    --ok: #22d3a5; --err: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--text); padding: 48px 20px;
+  }
+  .wrap { max-width: 560px; width: 100%; }
+  h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); margin-bottom: 32px; font-size: .9rem; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 28px; margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 16px; font-size: 1.05rem; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 6px; }
+  input[type="text"] {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: .95rem; margin-bottom: 16px;
+  }
+  input[type="text"]:focus { outline: none; border-color: var(--accent); }
+  .btn {
+    padding: 12px 20px; border-radius: 8px; border: none; background: var(--accent);
+    color: #0f1115; font-weight: 600; font-size: .95rem; cursor: pointer; width: 100%;
+  }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn:hover:not(:disabled) { opacity: .9; }
+  .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  a.download-link {
+    display: block; text-align: center; padding: 12px 20px; border-radius: 8px;
+    background: var(--accent); color: #0f1115; font-weight: 600; text-decoration: none;
+    margin-bottom: 16px;
+  }
+  .steps { margin: 0 0 20px; padding-left: 20px; color: var(--muted); font-size: .88rem; line-height: 1.6; }
+  .steps li { margin-bottom: 6px; }
+  .status { font-size: .85rem; margin-top: 12px; min-height: 20px; }
+  .status.err { color: var(--err); }
+  .status.ok { color: var(--ok); }
+  .hidden { display: none; }
+  .progress-wrap {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    height: 8px; overflow: hidden; margin-top: 14px;
+  }
+  .progress-bar { height: 100%; background: var(--accent); width: 0%; transition: width .2s; }
+  .progress-label { font-size: .78rem; color: var(--muted); margin-top: 6px; }
+  footer { text-align: center; color: var(--muted); font-size: .78rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cluster Diagnostics Intake</h1>
+  <p class="subtitle">Provide your access code and details to get started.</p>
+
+  <!-- Step 1: Gate -->
+  <div class="card" id="step-gate">
+    <h2>Step 1 &middot; Access</h2>
+    <label for="code">Access code</label>
+    <input type="text" id="code" placeholder="Provided to you by your contact">
+    <label for="org">Organization name</label>
+    <input type="text" id="org" placeholder="Your company name">
+    <label for="individual">Your name</label>
+    <input type="text" id="individual" placeholder="First and last name">
+    <button class="btn" id="btn-register">Continue</button>
+    <div class="status" id="gate-status"></div>
+  </div>
+
+  <!-- Step 2: Download + instructions -->
+  <div class="card hidden" id="step-download">
+    <h2>Step 2 &middot; Run the diagnostics script</h2>
+    <a class="download-link" href="hyperv.ps1" download>Download hyperv.ps1</a>
+    <ol class="steps">
+      <li>Copy the script to a node that has the FailoverClusters and Hyper-V PowerShell modules and access to your cluster.</li>
+      <li>Open an elevated (Administrator) PowerShell prompt.</li>
+      <li>Run: <code>.\hyperv.ps1</code> (add <code>-ClusterName "YourCluster"</code> if needed).</li>
+      <li>The script produces an HTML report file (e.g. <code>ClusterReport_&lt;timestamp&gt;.html</code>).</li>
+    </ol>
+    <button class="btn" id="btn-to-upload">I have my report, continue to upload</button>
+  </div>
+
+  <!-- Step 3: Upload -->
+  <div class="card hidden" id="step-upload">
+    <h2>Step 3 &middot; Upload your report</h2>
+    <label for="file">Report file (.html)</label>
+    <input type="file" id="file" accept=".html,.htm">
+    <button class="btn" id="btn-upload">Upload</button>
+    <div class="progress-wrap hidden" id="progress-wrap">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+    <div class="progress-label" id="progress-label"></div>
+    <div class="status" id="upload-status"></div>
+  </div>
+
+  <!-- Step 4: Done -->
+  <div class="card hidden" id="step-done">
+    <h2>Upload complete</h2>
+    <p style="color:var(--muted); font-size:.9rem;">
+      Thank you. Your report has been received. You may close this page.
+    </p>
+  </div>
+
+  <footer>This portal is provided by US Signal for diagnostic collection purposes only.</footer>
+</div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const codeInput = document.getElementById("code");
+  if (params.get("code")) codeInput.value = params.get("code");
+
+  let sessionCode = "";
+  let sessionOrg = "";
+
+  function setStatus(el, msg, cls) {
+    el.textContent = msg;
+    el.className = "status" + (cls ? " " + cls : "");
+  }
+
+  document.getElementById("btn-register").addEventListener("click", async () => {
+    const code = codeInput.value.trim();
+    const org = document.getElementById("org").value.trim();
+    const individual = document.getElementById("individual").value.trim();
+    const statusEl = document.getElementById("gate-status");
+    const btn = document.getElementById("btn-register");
+
+    if (!code || !org || !individual) {
+      setStatus(statusEl, "Please fill in all fields.", "err");
+      return;
+    }
+
+    btn.disabled = true;
+    setStatus(statusEl, "Verifying access code...", "");
+    try {
+      await Intake.register(code, org, individual);
+      sessionCode = code;
+      sessionOrg = org;
+      document.getElementById("step-gate").classList.add("hidden");
+      document.getElementById("step-download").classList.remove("hidden");
+    } catch (err) {
+      setStatus(statusEl, err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-to-upload").addEventListener("click", () => {
+    document.getElementById("step-download").classList.add("hidden");
+    document.getElementById("step-upload").classList.remove("hidden");
+  });
+
+  document.getElementById("btn-upload").addEventListener("click", async () => {
+    const fileInput = document.getElementById("file");
+    const statusEl = document.getElementById("upload-status");
+    const btn = document.getElementById("btn-upload");
+    const progressWrap = document.getElementById("progress-wrap");
+    const progressBar = document.getElementById("progress-bar");
+    const progressLabel = document.getElementById("progress-label");
+
+    if (!fileInput.files.length) {
+      setStatus(statusEl, "Choose a file first.", "err");
+      return;
+    }
+
+    btn.disabled = true;
+    progressWrap.classList.remove("hidden");
+    setStatus(statusEl, "Uploading...", "");
+    try {
+      await Intake.uploadFile(sessionCode, sessionOrg, fileInput.files[0], (done, total) => {
+        const pct = Math.round((done / total) * 100);
+        progressBar.style.width = pct + "%";
+        progressLabel.textContent = `Chunk ${done} of ${total}`;
+      });
+      document.getElementById("step-upload").classList.add("hidden");
+      document.getElementById("step-done").classList.remove("hidden");
+    } catch (err) {
+      setStatus(statusEl, err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
